@@ -109,10 +109,8 @@
   const SUPABASE_KEY = 'sb_publishable_TFQXBEFkiQx-iPbyLZtRlw_hx21Ds5S';
   const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  // Admin Portal Password (Aap ise apni pasand se badal sakte hain)
   const ADMIN_SECRET = "ACI@Admin2026";
 
-  // Tab Switching
   const studentTab = document.getElementById('studentTab');
   const adminTab = document.getElementById('adminTab');
   const studentPanel = document.getElementById('studentPanel');
@@ -151,28 +149,39 @@
         .from('students')
         .select('*')
         .ilike('student_id', sId)
-        .eq('password', sPass)
-        .single();
+        .eq('password', sPass);
 
-      if (error || !data) {
+      if (error) {
         status.style.color = '#dc2626';
-        status.textContent = '❌ Galat Student ID ya Password. Kripya dobara check karein.';
+        status.textContent = '⚠️ Database Error: ' + error.message + ' (Code: ' + error.code + ')';
         return;
       }
 
+      if (!data || data.length === 0) {
+        status.style.color = '#dc2626';
+        status.textContent = '❌ Record nahi mila. Kripya Table mein ID aur Password check karein.';
+        return;
+      }
+
+      const student = data[0];
+
       const { data: fileData, error: fileError } = await supabaseClient.storage
         .from('Certificates')
-        .createSignedUrl(data.file_name, 120, {
-          download: `${data.student_name}_Certificate.pdf`
+        .createSignedUrl(student.file_name, 120, {
+          download: `${student.student_name}_Certificate.pdf`
         });
 
-      if (fileError) throw fileError;
+      if (fileError) {
+        status.style.color = '#dc2626';
+        status.textContent = '⚠️ Storage Error: ' + fileError.message;
+        return;
+      }
 
       resultBox.innerHTML = `
         <div class="cert-result">
           <div>
-            <div class="cert-name">✅ ${data.student_name}</div>
-            <div class="cert-meta">Student ID: <b>${data.student_id}</b> · File: ${data.file_name}</div>
+            <div class="cert-name">✅ ${student.student_name}</div>
+            <div class="cert-meta">Student ID: <b>${student.student_id}</b> · File: ${student.file_name}</div>
           </div>
           <a class="btn success" href="${fileData.signedUrl}">Download Certificate ↓</a>
         </div>
@@ -226,14 +235,11 @@
 
     try {
       const fileName = `${sId}.pdf`;
-      
-      // 1. Storage mein PDF upload karein
       const { error: upErr } = await supabaseClient.storage
         .from('Certificates')
         .upload(fileName, file, { upsert: true });
       if (upErr) throw upErr;
 
-      // 2. Database table mein record save karein
       const { error: dbErr } = await supabaseClient
         .from('students')
         .insert([{ student_id: sId, password: sPass, student_name: name, file_name: fileName }]);
